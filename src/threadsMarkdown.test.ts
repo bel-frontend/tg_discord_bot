@@ -13,4 +13,10 @@ describe('markdownToThreadsText', () => {
     test('strips residual formatting markers when markdown is not parser-valid', () => {
         expect(markdownToThreadsText('**Добры вечар! **')).toBe('Добры вечар!');
     });
+
+    test('preserves single line breaks and blank lines', () => {
+        expect(markdownToThreadsText('first\nsecond\n\nfourth')).toBe(
+            'first\nsecond\n\nfourth',
+        );
+    });
 });

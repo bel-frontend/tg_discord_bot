@@ -5,7 +5,7 @@ import type {
     PublishContent,
     PublishResult,
 } from '../types';
-import { splitTextIntoChunks } from '../../chunk';
+import { splitTextIntoBalancedChunks } from '../../chunk';
 import { hasOnlineLocalPublisher } from '../../localPublisherAgents';
 import {
     enqueueLocalPublisherJob,
@@ -14,6 +14,10 @@ import {
 import { markdownToXPreviewHtml, markdownToXText } from './markdown';
 
 const X_LIMIT = 280;
+
+export function splitXTextIntoPosts(text: string): string[] {
+    return splitTextIntoBalancedChunks(text, X_LIMIT);
+}
 
 export class XPlatform implements Platform {
     readonly id = 'x';
@@ -73,7 +77,7 @@ export class XPlatform implements Platform {
             throw new Error('Open Composer Desktop and connect X first');
         }
 
-        const chunks = splitTextIntoChunks(text, X_LIMIT, true);
+        const chunks = splitXTextIntoPosts(text);
         const results: PublishResult[] = [];
         for (const channelId of channelIds) {
             try {

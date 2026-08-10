@@ -22,6 +22,7 @@ import {
     buildClickThreadsSubmitScript,
     buildSnapshotThreadsComposerButtonsScript,
 } from './submitScript';
+import { insertThreadsText } from './textInput';
 
 const THREADS_HOME = 'https://www.threads.com/';
 const threadsSession = new BrowserPublisherSession({
@@ -120,20 +121,6 @@ async function dumpThreadsDebugSnapshot(
     }
 }
 
-// webContents.insertText() delivers keystrokes through the OS-level key
-// window, so it silently no-ops if this BrowserWindow lost native focus
-// while we were awaiting a humanDelay(). CDP's Input.insertText instead
-// injects straight into the renderer's focused element, independent of
-// whether the window currently holds OS key focus.
-async function insertThreadsText(
-    window: BrowserWindow,
-    text: string,
-): Promise<void> {
-    const debug = window.webContents.debugger;
-    if (!debug.isAttached()) debug.attach('1.3');
-    await debug.sendCommand('Input.insertText', { text });
-}
-
 async function waitForThreadsStep<T>(
     window: BrowserWindow,
     code: string,
@@ -217,11 +204,10 @@ export async function publishThreadsText(
         const targetLink = replyToLink
             ? normalizeThreadsPostUrl(replyToLink)
             : undefined;
-        await window.loadURL(
-            targetLink
-                ? targetLink
-                : `${THREADS_HOME}intent/post?text=${encodeURIComponent(text)}`,
-        );
+        // Let the editor process every line through the same input path;
+        // Threads flattens newlines supplied in the intent text query.
+        const composerUrl = targetLink ?? `${THREADS_HOME}intent/post`;
+        await window.loadURL(composerUrl);
         await humanDelay();
         if (targetLink) {
             await waitForThreadsStep<boolean>(
@@ -238,14 +224,14 @@ export async function publishThreadsText(
                 ? 'Could not find the Threads reply editor'
                 : 'Could not find the Threads post editor',
         );
-        if (targetLink) {
-            await humanDelay();
-            await window.webContents.executeJavaScript(
-                buildSnapshotThreadsComposerButtonsScript(),
-                true,
-            );
-            await insertThreadsText(window, text);
-        }
+        await humanDelay();
+        await window.webContents.executeJavaScript(
+            buildSnapshotThreadsComposerButtonsScript(),
+            true,
+        );
+        const debug = window.webContents.debugger;
+        if (!debug.isAttached()) debug.attach('1.3');
+        await insertThreadsText(debug, text);
         const knownLinks = new Set(
             await window.webContents.executeJavaScript(
                 `Array.from(document.querySelectorAll('a[href*="/post/"]'))

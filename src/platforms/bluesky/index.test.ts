@@ -129,6 +129,20 @@ describe('publish', () => {
         );
     });
 
+    test('balances a short introduction across a Bluesky thread', async () => {
+        const agent = makeAgent();
+        const platform = makePlatform(agent);
+        const markdown =
+            `Short introduction.\n${'long paragraph words '.repeat(25)}`;
+
+        await platform.publish(['me'], { markdown });
+
+        const lengths = agent.posts.map((post) => String(post.text).length);
+        expect(agent.posts).toHaveLength(2);
+        expect(Math.max(...lengths)).toBeLessThanOrEqual(300);
+        expect(Math.max(...lengths) - Math.min(...lengths)).toBeLessThan(30);
+    });
+
     test('detects link facets in the post text', async () => {
         const agent = makeAgent();
         const platform = makePlatform(agent);

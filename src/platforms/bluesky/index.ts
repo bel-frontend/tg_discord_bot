@@ -8,7 +8,7 @@ import type {
     PublishResult,
 } from '../types';
 import { getPlatformConfigValues } from '../../platformConfigs';
-import { splitTextIntoChunks } from '../../chunk';
+import { splitTextIntoBalancedChunks } from '../../chunk';
 import {
     markdownToBlueskyPreviewHtml,
     markdownToBlueskyText,
@@ -285,7 +285,7 @@ export class BlueskyPlatform implements Platform {
     ): Promise<PublishResult[]> {
         const text = markdownToBlueskyText(content.markdown);
         if (!text) throw new Error('Write something first');
-        const chunks = splitTextIntoChunks(text, BLUESKY_LIMIT, true);
+        const chunks = splitTextIntoBalancedChunks(text, BLUESKY_LIMIT);
         const images = await collectImages(content);
 
         const results: PublishResult[] = [];

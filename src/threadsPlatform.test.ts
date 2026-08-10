@@ -63,6 +63,92 @@ describe('ThreadsPlatform local publisher adapter', () => {
         });
     });
 
+    test('preserves line breaks in the local publisher payload', async () => {
+        const jobs: Array<Record<string, unknown>> = [];
+        const platform = new ThreadsPlatform({
+            hasOnlineLocalPublisher: mock(async () => true),
+            enqueueLocalPublisherJob: mock(async (job) => {
+                jobs.push(job.payload);
+                return 'job-1';
+            }),
+            waitForLocalPublisherJob: mock(async () => ({
+                messageId: 'ROOT',
+                link: 'https://www.threads.com/@composer/post/ROOT',
+            })),
+        });
+
+        await platform.publish(
+            ['me'],
+            { markdown: 'first\nsecond\n\nfourth' },
+            { accountId: 'workspace-id' },
+        );
+
+        expect(jobs).toEqual([{ text: 'first\nsecond\n\nfourth' }]);
+    });
+
+    test('preserves line breaks when publishing a reply chain', async () => {
+        const jobs: Array<Record<string, unknown>> = [];
+        const markdown = Array.from(
+            { length: 80 },
+            (_, index) => `Line ${index}.`,
+        ).join('\n');
+        const platform = new ThreadsPlatform({
+            hasOnlineLocalPublisher: mock(async () => true),
+            enqueueLocalPublisherJob: mock(async (job) => {
+                jobs.push(job.payload);
+                return `job-${jobs.length}`;
+            }),
+            waitForLocalPublisherJob: mock(async (_accountId, jobId) => {
+                const number = Number(jobId.slice('job-'.length));
+                return {
+                    messageId: `message-${number}`,
+                    link: `https://www.threads.com/@composer/post/${number}`,
+                };
+            }),
+        });
+
+        await platform.publish(
+            ['me'],
+            { markdown },
+            { accountId: 'workspace-id' },
+        );
+
+        expect(jobs.length).toBeGreaterThan(1);
+        expect(jobs.every((job) => String(job.text).length <= 500)).toBe(true);
+        expect(jobs.map((job) => job.text).join('\n')).toBe(markdown);
+    });
+
+    test('balances a short introduction across the reply chain', async () => {
+        const jobs: Array<Record<string, unknown>> = [];
+        const markdown =
+            `Short introduction.\n${'long paragraph words '.repeat(45)}`;
+        const platform = new ThreadsPlatform({
+            hasOnlineLocalPublisher: mock(async () => true),
+            enqueueLocalPublisherJob: mock(async (job) => {
+                jobs.push(job.payload);
+                return `job-${jobs.length}`;
+            }),
+            waitForLocalPublisherJob: mock(async (_accountId, jobId) => {
+                const number = Number(jobId.slice('job-'.length));
+                return {
+                    messageId: `message-${number}`,
+                    link: `https://www.threads.com/@composer/post/${number}`,
+                };
+            }),
+        });
+
+        await platform.publish(
+            ['me'],
+            { markdown },
+            { accountId: 'workspace-id' },
+        );
+
+        const lengths = jobs.map((job) => String(job.text).length);
+        expect(jobs).toHaveLength(2);
+        expect(Math.max(...lengths)).toBeLessThanOrEqual(500);
+        expect(Math.max(...lengths) - Math.min(...lengths)).toBeLessThan(30);
+    });
+
     test('keeps the first post reference when a later reply fails', async () => {
         let jobNumber = 0;
         const platform = new ThreadsPlatform({

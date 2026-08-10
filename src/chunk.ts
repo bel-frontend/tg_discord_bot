@@ -81,6 +81,79 @@ export function splitTextIntoChunks(
     return chunks.filter((chunk) => chunk.length > 0);
 }
 
+function closestBreak(
+    text: string,
+    ideal: number,
+    minimum: number,
+    maximum: number,
+    matches: (value: string) => boolean,
+    maxDistance = Number.POSITIVE_INFINITY,
+): number | undefined {
+    const availableDistance = Math.max(ideal - minimum, maximum - ideal);
+    const distanceLimit = Math.min(availableDistance, maxDistance);
+
+    for (let distance = 0; distance <= distanceLimit; distance += 1) {
+        const before = ideal - distance;
+        if (before >= minimum && matches(text[before] ?? '')) {
+            return before;
+        }
+        const after = ideal + distance;
+        if (
+            distance > 0 &&
+            after <= maximum &&
+            matches(text[after] ?? '')
+        ) {
+            return after;
+        }
+    }
+
+    return undefined;
+}
+
+export function splitTextIntoBalancedChunks(
+    text: string,
+    maxLength: number,
+): string[] {
+    if (maxLength < 1) {
+        throw new RangeError('Chunk length must be greater than zero');
+    }
+
+    let remaining = text.trim();
+    const chunks: string[] = [];
+
+    while (remaining.length > maxLength) {
+        const chunksNeeded = Math.ceil(remaining.length / maxLength);
+        const ideal = Math.ceil(remaining.length / chunksNeeded);
+        const minimum = Math.max(
+            1,
+            remaining.length - maxLength * (chunksNeeded - 1),
+        );
+        const maximum = Math.min(maxLength, remaining.length - 1);
+        const nearbyLineBreak = closestBreak(
+            remaining,
+            ideal,
+            minimum,
+            maximum,
+            (value) => value === '\n',
+            Math.max(20, Math.floor(ideal * 0.1)),
+        );
+        const whitespaceBreak = closestBreak(
+            remaining,
+            ideal,
+            minimum,
+            maximum,
+            (value) => /\s/.test(value),
+        );
+        const splitAt = nearbyLineBreak ?? whitespaceBreak ?? ideal;
+
+        chunks.push(remaining.slice(0, splitAt).trimEnd());
+        remaining = remaining.slice(splitAt).trimStart();
+    }
+
+    if (remaining) chunks.push(remaining);
+    return chunks;
+}
+
 function splitLongParagraph(
     paragraph: string,
     maxLength: number,

@@ -6,7 +6,7 @@ import type {
     PublishedMessageRef,
     PublishResult,
 } from '../types';
-import { splitTextIntoChunks } from '../../chunk';
+import { splitTextIntoBalancedChunks } from '../../chunk';
 import { hasOnlineLocalPublisher } from '../../localPublisherAgents';
 import {
     enqueueLocalPublisherJob,
@@ -114,7 +114,7 @@ export class ThreadsPlatform implements Platform {
         }
 
         const results: PublishResult[] = [];
-        const chunks = splitTextIntoChunks(text, THREADS_LIMIT, true);
+        const chunks = splitTextIntoBalancedChunks(text, THREADS_LIMIT);
         for (const channelId of channelIds) {
             const messageIds: string[] = [];
             let link: string | undefined;
