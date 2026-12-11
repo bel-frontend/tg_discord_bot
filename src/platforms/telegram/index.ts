@@ -10,6 +10,7 @@ import type {
 } from '../types';
 import { getPlatformConfigValues } from '../../platformConfigs';
 import { markdownToTelegramHtml } from './markdown';
+import { splitTelegramMediaText } from './mediaText';
 import { splitTextIntoChunks, TELEGRAM_LIMIT } from '../../chunk';
 import { isValidTelegramHtml, validateTelegramHtml } from '../../telegramValidation';
 
@@ -166,8 +167,13 @@ export class TelegramPlatform implements Platform {
         if (!token) throw new Error('Telegram bot token is not configured');
         const bot = this.getBot(token);
         const html = markdownToTelegramHtml(content.markdown);
-        const chunks = splitTextIntoChunks(html, TELEGRAM_LIMIT, true);
-        const invalidChunk = chunks.find(
+        const hasPhotos = Boolean(
+            content.imageUrls?.length || content.images?.length,
+        );
+        const chunks = hasPhotos
+            ? splitTelegramMediaText(html)
+            : splitTextIntoChunks(html, TELEGRAM_LIMIT, true);
+        const invalidChunk = (hasPhotos ? [html, ...chunks] : chunks).find(
             (chunk) => !isValidTelegramHtml(chunk),
         );
         if (invalidChunk) {
@@ -198,17 +204,12 @@ export class TelegramPlatform implements Platform {
             const messageIds: string[] = [];
             try {
                 if (photos.length) {
-                    // Photo caption is limited to 1024 chars. Never slice HTML blindly:
-                    // it can cut a tag (e.g. <blockquote>) and Telegram will reject it.
-                    const firstChunk = chunks[0] ?? '';
-                    const canUseCaption =
-                        firstChunk.length <= 1024 &&
-                        isValidTelegramHtml(firstChunk);
+                    const [caption, ...continuation] = chunks;
                     for (let i = 0; i < photos.length; i++) {
                         const opts: TelegramBot.SendPhotoOptions =
-                            i === 0 && canUseCaption
+                            i === 0 && caption
                                 ? {
-                                      caption: firstChunk,
+                                      caption,
                                       parse_mode: 'HTML',
                                       disable_notification: content.silent,
                                   }
@@ -226,7 +227,7 @@ export class TelegramPlatform implements Platform {
                         );
                         messageIds.push(String(message.message_id));
                     }
-                    for (const chunk of chunks.slice(canUseCaption ? 1 : 0)) {
+                    for (const chunk of continuation) {
                         const message = await bot.sendMessage(id, chunk, {
                             parse_mode: 'HTML',
                             disable_notification: content.silent,

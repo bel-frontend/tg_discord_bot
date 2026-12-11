@@ -1,6 +1,40 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { TelegramPlatform } from './platforms/telegram';
 
+describe('TelegramPlatform.publish', () => {
+    test('keeps the start of a long formatted post with its photo', async () => {
+        const platform = new TelegramPlatform('test-token');
+        const sendPhoto = mock(async () => ({ message_id: 1 }));
+        const sendMessage = mock(async () => ({ message_id: 2 }));
+        Object.assign(platform, { bot: { sendPhoto, sendMessage } });
+        const url = 'https://example.com/image.jpg';
+
+        const [result] = await platform.publish(['@channel'], {
+            markdown: `**${'a'.repeat(1023)}&tail**`,
+            imageUrls: [url],
+            silent: true,
+        });
+
+        expect(sendPhoto).toHaveBeenCalledWith(
+            '@channel',
+            url,
+            {
+                caption: `<b>${'a'.repeat(1023)}&amp;</b>`,
+                parse_mode: 'HTML',
+                disable_notification: true,
+            },
+            undefined,
+        );
+        expect(sendMessage).toHaveBeenCalledTimes(1);
+        expect(sendMessage).toHaveBeenCalledWith('@channel', '<b>tail</b>', {
+            parse_mode: 'HTML',
+            disable_notification: true,
+        });
+        expect(result.ok).toBe(true);
+        expect(result.messageIds).toEqual(['1', '2']);
+    });
+});
+
 describe('TelegramPlatform.update', () => {
     test('treats "message is not modified" as an already-updated success', async () => {
         const platform = new TelegramPlatform('test-token');

@@ -1,10 +1,22 @@
 import { useEffect, useState } from 'react';
+import type { MouseEvent } from 'react';
 import { fetchPreview } from '../api';
 import type { PlatformMeta } from '../../../shared/types';
 
 interface Props {
     markdown: string;
     platforms: PlatformMeta[];
+}
+
+function openPreviewLink(event: MouseEvent<HTMLDivElement>): void {
+    if (!(event.target instanceof Element)) return;
+    const link = event.target.closest('a[href]');
+    if (!(link instanceof HTMLAnchorElement)) return;
+
+    event.preventDefault();
+    if (link.protocol === 'https:' || link.protocol === 'http:') {
+        window.open(link.href, '_blank', 'noopener,noreferrer');
+    }
 }
 
 export function PreviewPanel({ markdown, platforms }: Props) {
@@ -47,7 +59,13 @@ export function PreviewPanel({ markdown, platforms }: Props) {
                     </button>
                 ))}
             </div>
-            <div className={`preview-bubble ${tab}`}>
+            <div
+                className={`preview-bubble ${tab}`}
+                onClick={openPreviewLink}
+                onAuxClick={(event) => {
+                    if (event.button === 1) openPreviewLink(event);
+                }}
+            >
                 {html ? (
                     <div dangerouslySetInnerHTML={{ __html: html }} />
                 ) : (

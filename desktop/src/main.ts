@@ -245,8 +245,16 @@ function createWindow(): BrowserWindow {
         window.hide();
     });
     window.webContents.setWindowOpenHandler(({ url }) => {
-        void shell.openExternal(url);
+        openBrowserLink(url);
         return { action: 'deny' };
+    });
+    window.webContents.on('will-navigate', (event) => {
+        const origin = URL.parse(activeServerUrl() ?? '')?.origin;
+        if (origin && URL.parse(event.url)?.origin === origin) {
+            return;
+        }
+        event.preventDefault();
+        openBrowserLink(event.url);
     });
     window.webContents.on('context-menu', (_event, params) => {
         if (!params.isEditable) return;
@@ -263,6 +271,14 @@ function createWindow(): BrowserWindow {
     });
     void loadConfiguredPage(window);
     return window;
+}
+
+function openBrowserLink(url: string): void {
+    const protocol = URL.parse(url)?.protocol;
+    if (protocol !== 'https:' && protocol !== 'http:') return;
+    void shell.openExternal(url).catch((error) => {
+        console.error('Could not open link in the browser:', error);
+    });
 }
 
 function markDesktopRequests(): void {
@@ -540,6 +556,7 @@ function createTray(): void {
     tray.setContextMenu(
         Menu.buildFromTemplate([
             { label: 'Open Composer', click: () => mainWindow?.show() },
+            { label: 'Go Home', click: goHome },
             { label: 'Switch Environment…', click: showEnvironmentManager },
             { type: 'separator' },
             {
@@ -589,6 +606,15 @@ function showEnvironmentManager(): void {
     mainWindow.show();
 }
 
+function goHome(): void {
+    if (!mainWindow) return;
+    mainWindow.show();
+    mainWindow.focus();
+    void loadConfiguredPage(mainWindow).catch((error) => {
+        console.error('Could not open Composer home:', error);
+    });
+}
+
 function createApplicationMenu(): void {
     Menu.setApplicationMenu(
         Menu.buildFromTemplate([
@@ -596,6 +622,11 @@ function createApplicationMenu(): void {
                 label: 'Composer',
                 submenu: [
                     { label: 'Open Composer', click: () => mainWindow?.show() },
+                    {
+                        label: 'Go Home',
+                        accelerator: 'CommandOrControl+Shift+H',
+                        click: goHome,
+                    },
                     {
                         label: 'Switch Environment…',
                         click: showEnvironmentManager,
